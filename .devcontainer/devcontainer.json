@@ -1,0 +1,75 @@
+{
+  "name": "Titanic ML Project",
+  "build": {
+    "dockerfile": "../Dockerfile",
+    "context": "..",
+    "target": "development"
+  },
+  "workspaceFolder": "/app",
+  
+  // Features to add to the dev container
+  "features": {
+    "ghcr.io/devcontainers/features/git:1": {},
+    "ghcr.io/devcontainers/features/github-cli:1": {}
+  },
+  
+  // Use 'forwardPorts' to make a list of ports inside the container available locally
+  "forwardPorts": [8888],
+  
+  // Use 'postCreateCommand' to run commands after the container is created
+  "postCreateCommand": "pip install -e '.[dev]' && pre-commit install",
+  
+  // Use 'postStartCommand' to run commands after the container starts
+  "postStartCommand": "echo 'Dev container ready!'",
+  
+  // Connect as root (main Dockerfile uses root in dev stage)
+  // "remoteUser": "root",
+  
+  // Set *default* container specific settings.json values on container create
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "python.defaultInterpreterPath": "/usr/local/bin/python",
+        "python.terminal.activateEnvironment": false,
+        "python.linting.enabled": true,
+        "python.linting.pylintEnabled": true,
+        "python.linting.ruffEnabled": true,
+        "python.formatting.provider": "black",
+        "python.testing.pytestEnabled": true,
+        "python.testing.pytestArgs": [
+          "tests"
+        ],
+        "editor.formatOnSave": true,
+        "editor.codeActionsOnSave": {
+          "source.organizeImports": true
+        },
+        "files.exclude": {
+          "**/__pycache__": true,
+          "**/*.pyc": true
+        }
+      },
+      "extensions": [
+        "ms-python.python",
+        "ms-python.vscode-pylance",
+        "ms-python.black-formatter",
+        "charliermarsh.ruff",
+        "ms-python.pytest",
+        "ms-toolsai.jupyter",
+        "ms-toolsai.jupyter-keymap",
+        "ms-toolsai.jupyter-renderers"
+      ]
+    }
+  },
+  
+  // Mount volumes
+  "mounts": [
+    "source=${localWorkspaceFolder}/data,target=/app/data,type=bind",
+    "source=${localWorkspaceFolder}/reports,target=/app/reports,type=bind"
+  ],
+  
+  // Environment variables
+  "containerEnv": {
+    "PYTHONPATH": "/app",
+    "PYTHONUNBUFFERED": "1"
+  }
+}

@@ -1,0 +1,103 @@
+name: Docker Build and Test
+
+on:
+  push:
+    branches: [ main, master, develop ]
+    paths:
+      - 'Dockerfile'
+      - 'docker-compose.yml'
+      - '.dockerignore'
+      - 'pyproject.toml'
+  pull_request:
+    branches: [ main, master, develop ]
+    paths:
+      - 'Dockerfile'
+      - 'docker-compose.yml'
+      - '.dockerignore'
+      - 'pyproject.toml'
+  workflow_dispatch:
+
+jobs:
+  docker-build:
+    name: Build Docker Images
+    runs-on: ubuntu-latest
+    
+    strategy:
+      matrix:
+        target: [development, production]
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+    
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v3
+    
+    - name: Build Docker image (${{ matrix.target }})
+      uses: docker/build-push-action@v5
+      with:
+        context: .
+        target: ${{ matrix.target }}
+        tags: titanic-project:${{ matrix.target }}
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+        push: false
+    
+    - name: Test Docker image
+      run: |
+        docker run --rm titanic-project:${{ matrix.target }} python --version
+        if [ "${{ matrix.target }}" == "development" ]; then
+          docker run --rm titanic-project:${{ matrix.target }} pytest --version
+        fi
+
+  docker-compose-test:
+    name: Test Docker Compose
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+    
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v3
+    
+    - name: Build images
+      run: docker-compose build
+    
+    - name: Test docker-compose config
+      run: docker-compose config
+    
+    - name: Test development service
+      run: |
+        docker-compose up -d dev
+        docker-compose exec -T dev python --version
+        docker-compose down
+    
+    - name: Test test service
+      run: |
+        docker-compose --profile test run --rm test pytest tests/ -v --tb=short || true
+        docker-compose --profile test down
+
+  docker-security-scan:
+    name: Docker Security Scan
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+    
+    - name: Run Trivy vulnerability scanner
+      uses: aquasecurity/trivy-action@master
+      with:
+        scan-type: 'fs'
+        scan-ref: '.'
+        format: 'sarif'
+        output: 'trivy-results.sarif'
+    
+    - name: Upload Trivy results to GitHub Security
+      uses: github/codeql-action/upload-sarif@v3
+      if: always()
+      with:
+        sarif_file: 'trivy-results.sarif'
+

@@ -1,0 +1,78 @@
+name: PR Checks
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+jobs:
+  pr-validation:
+    name: PR Validation
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+    
+    - name: Check PR title
+      run: |
+        PR_TITLE="${{ github.event.pull_request.title }}"
+        if [[ ! "$PR_TITLE" =~ ^(feat|fix|docs|style|refactor|test|chore)(\(.+\))?: .+ ]]; then
+          echo "PR title does not follow conventional commits format"
+          echo "Expected format: type(scope): description"
+          echo "Types: feat, fix, docs, style, refactor, test, chore"
+          exit 1
+        fi
+    
+    - name: Check for large files
+      run: |
+        MAX_SIZE=10485760  # 10MB
+        LARGE_FILES=$(find . -type f -size +${MAX_SIZE}c -not -path './.git/*' -not -path './data/*' -not -path './.venv/*')
+        if [ -n "$LARGE_FILES" ]; then
+          echo "Large files detected:"
+          echo "$LARGE_FILES"
+          exit 1
+        fi
+    
+    - name: Check for secrets
+      uses: trufflesecurity/trufflehog@main
+      with:
+        path: ./
+        base: ${{ github.event.pull_request.base.sha }}
+        head: ${{ github.event.pull_request.head.sha }}
+        extra_args: --only-verified
+
+  code-quality:
+    name: Code Quality Check
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.11"
+        cache: 'pip'
+    
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -e ".[dev]"
+    
+    - name: Check code complexity
+      run: |
+        pip install radon
+        radon cc src/ --min B
+        radon mi src/ --min B
+    
+    - name: Check for TODO/FIXME comments
+      run: |
+        TODO_COUNT=$(grep -r "TODO\|FIXME" src/ tests/ --include="*.py" | wc -l)
+        if [ "$TODO_COUNT" -gt 10 ]; then
+          echo "Too many TODO/FIXME comments found: $TODO_COUNT"
+          exit 1
+        fi
+

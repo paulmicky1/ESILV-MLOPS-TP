@@ -1,0 +1,90 @@
+version: '3.8'
+
+services:
+  # Development service
+  dev:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: development
+    container_name: titanic-dev
+    volumes:
+      - ./src:/app/src
+      - ./tests:/app/tests
+      - ./notebooks:/app/notebooks
+      - ./data:/app/data
+      - ./reports:/app/reports
+      - ./docs:/app/docs
+      - ./.env:/app/.env
+    environment:
+      - PYTHONPATH=/app
+      - PYTHONUNBUFFERED=1
+    command: tail -f /dev/null  # Keep container running
+    networks:
+      - titanic-network
+
+  # Production service
+  prod:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: production
+    container_name: titanic-prod
+    volumes:
+      - ./data:/app/data:ro
+      - ./reports:/app/reports
+    environment:
+      - PYTHONPATH=/app
+      - PYTHONUNBUFFERED=1
+    command: python -c "from titanic_project.data.load_data import load_training_data; print('Production container ready')"
+    networks:
+      - titanic-network
+    profiles:
+      - production
+
+  # Jupyter service for notebooks
+  jupyter:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: development
+    container_name: titanic-jupyter
+    volumes:
+      - ./notebooks:/app/notebooks
+      - ./data:/app/data
+      - ./reports:/app/reports
+      - ./src:/app/src
+    environment:
+      - PYTHONPATH=/app
+      - JUPYTER_ENABLE_LAB=yes
+    ports:
+      - "8888:8888"
+    command: jupyter lab --ip=0.0.0.0 --port=8888 --no-browser --allow-root --NotebookApp.token='' --NotebookApp.password=''
+    networks:
+      - titanic-network
+    profiles:
+      - jupyter
+
+  # Testing service
+  test:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: development
+    container_name: titanic-test
+    volumes:
+      - ./src:/app/src
+      - ./tests:/app/tests
+      - ./data:/app/data
+    environment:
+      - PYTHONPATH=/app
+      - PYTHONUNBUFFERED=1
+    command: python -m pytest tests/ -v --cov=src/titanic_project --cov-report=term-missing
+    networks:
+      - titanic-network
+    profiles:
+      - test
+
+networks:
+  titanic-network:
+    driver: bridge
